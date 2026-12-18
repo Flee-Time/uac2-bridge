@@ -83,6 +83,8 @@ The module logs to `atmosphere/logs/uac2-bridge.log`. The previous boot's log is
 
 On first boot the module writes `config/uac2-bridge/config.ini`. It contains `mode=8` (normal use) and a comment describing every mode. Modes 0–7 are diagnostic steps from development and give no USB audio. Reboot after editing it.
 
+`hold_alt=1` (default) keeps the DAC on its playback alt setting when audio restarts its stream. With `hold_alt=0`, every switch goes to the DAC, which adds a mute and re-lock (about 180 ms on the Dawn Pro 2) each time.
+
 ## License
 
 GPLv2, the same as Atmosphère. This module is built on libstratosphere. See [LICENSE](LICENSE).

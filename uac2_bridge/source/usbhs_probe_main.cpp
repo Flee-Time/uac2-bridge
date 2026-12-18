@@ -47,6 +47,7 @@ namespace ams {
             constexpr ncm::ProgramId AudioProgramId = ncm::SystemProgramId::Audio;
 
             constinit int g_mode = 0;
+            constinit bool g_hold_alt = true;   // config.ini hold_alt=: answer audio's alt restarts from cache
 
             alignas(0x40) constinit u8 g_heap_buffer[32_KB];
             lmem::HeapHandle g_heap_handle;
@@ -209,7 +210,7 @@ namespace ams {
                             R_THROW(sm::mitm::ResultShouldForwardToSession());
                         }
                         const size_t n = std::min<size_t>(out.GetSize(), sizeof(m_alt_info[0]));
-                        if (m_dev_alt == g_alt.alt && m_alt_len[slot] == n) {
+                        if (g_hold_alt && m_dev_alt == g_alt.alt && m_alt_len[slot] == n) {
                             std::memcpy(out.GetPointer(), m_alt_info[slot], n);
                             Record("%016lx   if.SetInterface(alt %u) held, DAC stays on alt %u\n", Pid(), alt, g_alt.alt);
                             R_SUCCEED();
@@ -646,7 +647,12 @@ namespace ams {
                 ";   6 = like 5, with a mute/volume feature unit in the UAC1 descriptor\n"
                 ";   7 = reserved, behaves like 5\n"
                 "[uac2-bridge]\n"
-                "mode=8\n";
+                "mode=8\n"
+                ";\n"
+                "; hold_alt: 1 = keep the DAC on its playback alt setting when audio restarts its stream, answering\n"
+                ";   audio from cache (avoids a mute and re-lock in the DAC). 0 = pass every alt switch to the DAC.\n"
+                ";   Default: 1.\n"
+                "hold_alt=1\n";
             fs::FileHandle f;
             if (R_FAILED(fs::OpenFile(std::addressof(f), IniPath, fs::OpenMode_Read))) {
                 static_cast<void>(fs::CreateDirectory("sdmc:/config"));
@@ -666,21 +672,24 @@ namespace ams {
                     char *next = std::strchr(line, '\n');
                     if (next != nullptr) *next++ = 0;
                     while (*line == ' ' || *line == '\t') line++;
-                    if (std::strncmp(line, "mode", 4) == 0) {
-                        char *v = line + 4;
+                    // Returns the digit after "key =", or -1.
+                    const auto digit = [line](const char *key) -> int {
+                        const size_t k = std::strlen(key);
+                        if (std::strncmp(line, key, k) != 0) return -1;
+                        const char *v = line + k;
                         while (*v == ' ' || *v == '\t') v++;
-                        if (*v == '=') {
-                            v++;
-                            while (*v == ' ' || *v == '\t') v++;
-                            if (*v >= '0' && *v <= '8') mode = *v - '0';
-                        }
-                    }
+                        if (*v++ != '=') return -1;
+                        while (*v == ' ' || *v == '\t') v++;
+                        return (*v >= '0' && *v <= '9') ? *v - '0' : -1;
+                    };
+                    if (const int d = digit("mode"); d >= 0 && d <= 8) mode = d;
+                    if (const int d = digit("hold_alt"); d == 0 || d == 1) usbhs_probe::g_hold_alt = d == 1;
                     line = next;
                 }
             }
         }
         usbhs_probe::g_mode = mode;
-        usbhs_probe::Record("usbhs_probe started, mode %d\n", mode);
+        usbhs_probe::Record("usbhs_probe started, mode %d, hold_alt %d\n", mode, usbhs_probe::g_hold_alt);
 
         R_ABORT_UNLESS(os::CreateThread(std::addressof(usbhs_probe::g_flush_thread), usbhs_probe::FlushThread, nullptr,
                                         usbhs_probe::g_flush_stack, sizeof(usbhs_probe::g_flush_stack), os::LowestThreadPriority));
