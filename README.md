@@ -19,6 +19,7 @@ No game or system files are modified. The module sits between the audio sysmodul
 | **High-speed (USB 2.0) DACs only** | A full-speed UAC2 DAC would be polled far too slowly and will not play correctly. |
 | **Rate feedback ignored** | A DAC whose clock drifts noticeably from 48 kHz may click every so often. |
 | **Tested on one DAC** | Everything beyond the Moondrop Dawn Pro 2 is untested. Expect problems and please [report](#reporting) your results. |
+| **Slow wake from sleep** | After waking, the lock screen ignores buttons for about 2 seconds while the DAC reconnects over USB. Most of that is USB re-enumeration done by the console itself; the DAC then takes about 0.2 s to start playback. The module adds about 10 ms. |
 | **One DAC at a time** | Several UAC2 DACs plugged in at once are not supported. |
 | **No hardware volume/mute** | Use the console's volume. |
 | **Changes system internals at runtime** | The module debug-attaches to the audio and usb sysmodules to patch memory. A bug here can freeze the console; see [recovery](#uninstall--recovery). |
