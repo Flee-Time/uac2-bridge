@@ -164,7 +164,7 @@ namespace ams {
             // When audio reconnects after a wake. A DAC that lost power in sleep shows up again almost at once, and if audio
             // starts on it before its own wake handling is done, it stops the stream and never restarts (the system then
             // hangs). A DAC that stays powered shows up later and never hits this, so audio's first device query after a
-            // wake is held until 1.5 s after it reconnected.
+            // wake is held until 0.75 s after it reconnected (0.2 s still hung, 0.75 s and 1.5 s did not).
             constinit std::atomic<s64> g_audio_reconnect_at = 0;
             constinit u32 g_audio_connects = 0;
 
@@ -472,9 +472,9 @@ namespace ams {
                     Result QueryAvailableInterfaces(sf::Out<s32> out_count, const sf::OutMapAliasBuffer &out, const ::UsbHsInterfaceFilter &filter) {
                         if (g_mode == 8 && m_client_info.program_id == AudioProgramId) {
                             const s64 since = os::GetSystemTick().ToTimeSpan().GetMilliSeconds() - g_audio_reconnect_at.exchange(0);
-                            if (since < 1500) {
-                                Record("wake: holding audio's device query %ld ms\n", 1500 - since);
-                                os::SleepThread(TimeSpan::FromMilliSeconds(1500 - since));
+                            if (since < 750) {
+                                Record("wake: holding audio's device query %ld ms\n", 750 - since);
+                                os::SleepThread(TimeSpan::FromMilliSeconds(750 - since));
                             }
                         }
                         R_RETURN(this->Query(2, "QueryAvailableInterfaces", out_count, out, filter));
