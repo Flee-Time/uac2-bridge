@@ -161,6 +161,13 @@ namespace ams {
             // can deadlock: sm waits on our ShouldMitm while pm, launching a process, waits on sm.
             constinit u64 g_usb_pid = 0;
 
+            // When audio reconnects after a wake. A DAC that lost power in sleep shows up again almost at once, and if audio
+            // starts on it before its own wake handling is done, it stops the stream and never restarts (the system then
+            // hangs). A DAC that stays powered shows up later and never hits this, so audio's first device query after a
+            // wake is held until 1.5 s after it reconnected.
+            constinit std::atomic<s64> g_audio_reconnect_at = 0;
+            constinit u32 g_audio_connects = 0;
+
             // Every descriptor's bLength must chain exactly to the end, and wTotalLength must match.
             bool CheckChain(const u8 *p, size_t n) {
                 if (n < 9 || p[1] != 0x02 || static_cast<size_t>(p[2] | (p[3] << 8)) != n) return false;
@@ -463,6 +470,13 @@ namespace ams {
                     }
 
                     Result QueryAvailableInterfaces(sf::Out<s32> out_count, const sf::OutMapAliasBuffer &out, const ::UsbHsInterfaceFilter &filter) {
+                        if (g_mode == 8 && m_client_info.program_id == AudioProgramId) {
+                            const s64 since = os::GetSystemTick().ToTimeSpan().GetMilliSeconds() - g_audio_reconnect_at.exchange(0);
+                            if (since < 1500) {
+                                Record("wake: holding audio's device query %ld ms\n", 1500 - since);
+                                os::SleepThread(TimeSpan::FromMilliSeconds(1500 - since));
+                            }
+                        }
                         R_RETURN(this->Query(2, "QueryAvailableInterfaces", out_count, out, filter));
                     }
 
@@ -585,6 +599,7 @@ namespace ams {
                 sm::MitmProcessInfo info;
                 server->AcknowledgeMitmSession(std::addressof(fsrv), std::addressof(info));
                 Record("accepted mitm session for program %016lx\n", static_cast<u64>(info.program_id));
+                if (info.program_id == AudioProgramId && g_audio_connects++ > 0) g_audio_reconnect_at = os::GetSystemTick().ToTimeSpan().GetMilliSeconds();
                 switch (port_index) {
                     case PortIndex_Hs:  R_RETURN(this->AcceptMitmImpl(server, sf::CreateSharedObjectEmplaced<IUsbHsMitmInterface, HsService>(decltype(fsrv)(fsrv), info), fsrv));
                     case PortIndex_HsA: R_RETURN(this->AcceptMitmImpl(server, sf::CreateSharedObjectEmplaced<IUsbHsMitmInterface, HsAService>(decltype(fsrv)(fsrv), info), fsrv));
