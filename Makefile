@@ -1,4 +1,4 @@
-VERSION := 0.1.0
+VERSION := 0.1.1
 PYTHON  ?= python3
 
 .PHONY: all dist clean
