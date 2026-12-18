@@ -4,7 +4,24 @@ An Atmosphère system module that lets the Nintendo Switch play system and game 
 
 No game or system files are modified. The module sits between the audio sysmodule and the USB host service (`usb:hs`) and adjusts what audio sees.
 
-> **Status: experimental.** Tested only with a Moondrop Dawn Pro 2 on Atmosphère 1.12.3 and firmware 23.5.0 (Switch 1). Reports for other DACs are welcome. See [Reporting](#reporting).
+> [!NOTE]
+> **This project was written by AI.** The code, debugging and this README were produced by Claude (Anthropic's AI model) in Claude Code, directed and hardware-tested by a human. Read the code before trusting it with your console.
+
+> [!WARNING]
+> **Experimental.** Tested with **one DAC only** (Moondrop Dawn Pro 2) on Atmosphère 1.12.3, firmware 23.5.0, Switch 1. It may not work with yours. Read the known limitations below before installing.
+
+## ⚠️ Known limitations
+
+| Limitation | What it means for you |
+|---|---|
+| **Start of sounds after silence gets cut off** | Many DACs mute themselves during digital silence and take a moment to unmute. The first part of a sound (menu jingles, game launch sounds, dialogue after a pause) can be missing. This happens inside the DAC and the module cannot fix it. Continuous music and gameplay audio are fine. |
+| **16-bit stereo at 48 kHz required** | Your DAC must offer a 16-bit stereo playback mode that accepts 48 kHz. DACs with only 24/32-bit modes **will not work**: the module does not convert samples. |
+| **High-speed (USB 2.0) DACs only** | A full-speed UAC2 DAC would be polled far too slowly and will not play correctly. |
+| **Rate feedback ignored** | A DAC whose clock drifts noticeably from 48 kHz may click every so often. |
+| **Tested on one DAC** | Everything beyond the Moondrop Dawn Pro 2 is untested. Expect problems and please [report](#reporting) your results. |
+| **One DAC at a time** | Several UAC2 DACs plugged in at once are not supported. |
+| **No hardware volume/mute** | Use the console's volume. |
+| **Changes system internals at runtime** | The module debug-attaches to the audio and usb sysmodules to patch memory. A bug here can freeze the console; see [recovery](#uninstall--recovery). |
 
 ## Install
 
@@ -26,15 +43,6 @@ If the console hangs at boot with the module installed, delete only the `flags` 
 - System sounds, home menu and games through the DAC at 48 kHz, 16-bit stereo.
 - Sleep/wake and unplug/replug.
 - The volume indicator switches to USB.
-
-## Known limits
-
-- **The start of a sound after silence can be cut off.** Many DACs mute themselves on digital silence and take a moment to unmute; the Dawn Pro 2 does. This happens inside the DAC.
-- **The DAC needs a 16-bit stereo playback mode that accepts 48 kHz.** The module does not convert samples, so DACs that only offer 24/32-bit modes will not work.
-- **Only high-speed (USB 2.0) DACs are supported.** A full-speed UAC2 DAC would be polled far too slowly.
-- **The DAC's rate feedback is ignored.** A DAC whose clock drifts noticeably from 48 kHz may click every so often.
-- Only one DAC at a time.
-- Hardware volume and mute are not exposed. Use the console volume.
 
 ## How it works
 
