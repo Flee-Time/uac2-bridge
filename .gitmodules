@@ -1,0 +1,3 @@
+[submodule "Atmosphere"]
+	path = Atmosphere
+	url = https://github.com/Atmosphere-NX/Atmosphere.git
