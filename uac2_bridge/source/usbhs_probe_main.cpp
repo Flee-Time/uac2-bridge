@@ -1,5 +1,5 @@
 // usb:hs MITM that lets the audio sysmodule drive a UAC2-only USB DAC (Moondrop Dawn Pro 2) as if it were UAC1.
-// Modes (sdmc:/usbhs_probe.mode): 0 = no mitm, 1 = usb:hs, 2 = usb:hs + usb:hs:a (both decline every client),
+// Modes (mode= in sdmc:/config/uac2-bridge/config.ini; default 8): 0-2 = both mitms installed, every client declined,
 // 3 = like 2 but intercepts the audio sysmodule (and hbl apps, for testing) and logs its root-session queries, forwarding everything unchanged.
 // 4 = like 3, and audio's query results report UAC2 interfaces (protocol 0x20) as protocol 0x00.
 // 5 = like 4, and config descriptors read by audio/hbl clients of a UAC2 DAC are rewritten into UAC1 ones (M3).
@@ -43,7 +43,7 @@ namespace ams {
 
         namespace {
 
-            constexpr const char LogPath[] = "sdmc:/usbhs_probe.log";
+            constexpr const char LogPath[] = "sdmc:/atmosphere/logs/uac2-bridge.log";
             constexpr ncm::ProgramId AudioProgramId = ncm::SystemProgramId::Audio;
 
             constinit int g_mode = 0;
@@ -622,18 +622,61 @@ namespace ams {
         os::SetThreadNamePointer(os::GetCurrentThread(), "usbhs_probe.Main");
 
         // Keep the previous boot's log: a freeze is only diagnosed after the reboot that follows it.
-        static_cast<void>(fs::DeleteFile("sdmc:/usbhs_probe.prev.log"));
-        static_cast<void>(fs::RenameFile(usbhs_probe::LogPath, "sdmc:/usbhs_probe.prev.log"));
+        static_cast<void>(fs::CreateDirectory("sdmc:/atmosphere/logs"));  // fails harmlessly if it exists
+        static_cast<void>(fs::DeleteFile("sdmc:/atmosphere/logs/uac2-bridge.prev.log"));
+        static_cast<void>(fs::RenameFile(usbhs_probe::LogPath, "sdmc:/atmosphere/logs/uac2-bridge.prev.log"));
         static_cast<void>(fs::CreateFile(usbhs_probe::LogPath, 0));
 
-        int mode = 8;   // no mode file: the adapter
+        // Settings: sdmc:/config/uac2-bridge/config.ini, read once here. Written with the defaults if missing.
+        int mode = 8;
         {
+            static constexpr char IniDir[]  = "sdmc:/config/uac2-bridge";
+            static constexpr char IniPath[] = "sdmc:/config/uac2-bridge/config.ini";
+            static constexpr char DefaultIni[] =
+                "; uac2-bridge settings. Read once at boot: reboot after editing.\n"
+                "; Lines starting with ; or # are comments.\n"
+                ";\n"
+                "; mode: what the module does. Default: 8.\n"
+                ";   8 = normal use: UAC2 DACs play system and game audio (default)\n"
+                ";   Modes 0-7 are for debugging and give no USB audio from a UAC2 DAC:\n"
+                ";   0, 1, 2 = pass every client through unchanged (only logs which programs connect)\n"
+                ";   3 = intercept the audio sysmodule (and homebrew apps) and log its USB calls, change nothing\n"
+                ";   4 = like 3, and report UAC2 interfaces to audio as UAC1 (protocol 0x20 -> 0x00)\n"
+                ";   5 = like 4, and rewrite the DAC's config descriptor into a UAC1 one\n"
+                ";   6 = like 5, with a mute/volume feature unit in the UAC1 descriptor\n"
+                ";   7 = reserved, behaves like 5\n"
+                "[uac2-bridge]\n"
+                "mode=8\n";
             fs::FileHandle f;
-            if (R_SUCCEEDED(fs::OpenFile(std::addressof(f), "sdmc:/usbhs_probe.mode", fs::OpenMode_Read))) {
-                char c = '0';
+            if (R_FAILED(fs::OpenFile(std::addressof(f), IniPath, fs::OpenMode_Read))) {
+                static_cast<void>(fs::CreateDirectory("sdmc:/config"));
+                static_cast<void>(fs::CreateDirectory(IniDir));
+                if (R_SUCCEEDED(fs::CreateFile(IniPath, sizeof(DefaultIni) - 1)) && R_SUCCEEDED(fs::OpenFile(std::addressof(f), IniPath, fs::OpenMode_Write))) {
+                    static_cast<void>(fs::WriteFile(f, 0, DefaultIni, sizeof(DefaultIni) - 1, fs::WriteOption::Flush));
+                    fs::CloseFile(f);
+                }
+            } else {
+                static char buf[4096];
                 size_t got = 0;
-                if (R_SUCCEEDED(fs::ReadFile(std::addressof(got), f, 0, std::addressof(c), 1)) && got == 1 && c >= '0' && c <= '8') mode = c - '0';
+                if (R_FAILED(fs::ReadFile(std::addressof(got), f, 0, buf, sizeof(buf) - 1))) got = 0;
                 fs::CloseFile(f);
+                buf[got] = 0;
+                // Each line: skip spaces; ignore comments and [sections]; "mode" [spaces] "=" [spaces] digit.
+                for (char *line = buf; line != nullptr && *line; ) {
+                    char *next = std::strchr(line, '\n');
+                    if (next != nullptr) *next++ = 0;
+                    while (*line == ' ' || *line == '\t') line++;
+                    if (std::strncmp(line, "mode", 4) == 0) {
+                        char *v = line + 4;
+                        while (*v == ' ' || *v == '\t') v++;
+                        if (*v == '=') {
+                            v++;
+                            while (*v == ' ' || *v == '\t') v++;
+                            if (*v >= '0' && *v <= '8') mode = *v - '0';
+                        }
+                    }
+                    line = next;
+                }
             }
         }
         usbhs_probe::g_mode = mode;
@@ -643,14 +686,6 @@ namespace ams {
                                         usbhs_probe::g_flush_stack, sizeof(usbhs_probe::g_flush_stack), os::LowestThreadPriority));
         os::StartThread(std::addressof(usbhs_probe::g_flush_thread));
 
-        if (mode == 0) {
-            for (int i = 0; ; i++) {
-                usbhs_probe::Record("alive %d\n", i);
-                os::SleepThread(TimeSpan::FromSeconds(1));
-            }
-        }
-
-        // With mitm.lst declaring both names at boot, both must be installed or their clients wait forever.
         if (mode == 8) {
             // usb launches before audio; give it up to 5 s if we started first.
             ::Result rc = pmdmntInitialize();
@@ -662,11 +697,11 @@ namespace ams {
             usbhs_probe::Record("usb sysmodule pid %lu (pm:dmnt 0x%x)\n", usbhs_probe::g_usb_pid, rc);
         }
 
+        // In every mode: mitm.lst declares both names at boot, so a name we don't install leaves its clients
+        // (hid, audio) waiting forever. Modes below 3 install both and pass every client through.
         R_ABORT_UNLESS((usbhs_probe::g_server_manager.RegisterMitmServer<usbhs_probe::HsService>(usbhs_probe::PortIndex_Hs, sm::ServiceName::Encode("usb:hs"))));
-        if (mode >= 2) {
-            R_ABORT_UNLESS((usbhs_probe::g_server_manager.RegisterMitmServer<usbhs_probe::HsAService>(usbhs_probe::PortIndex_HsA, sm::ServiceName::Encode("usb:hs:a"))));
-        }
-        usbhs_probe::Record("mitm installed (%s)\n", mode >= 2 ? "usb:hs, usb:hs:a" : "usb:hs");
+        R_ABORT_UNLESS((usbhs_probe::g_server_manager.RegisterMitmServer<usbhs_probe::HsAService>(usbhs_probe::PortIndex_HsA, sm::ServiceName::Encode("usb:hs:a"))));
+        usbhs_probe::Record("mitm installed (usb:hs, usb:hs:a)\n");
 
         usbhs_probe::g_server_manager.LoopProcess();
     }

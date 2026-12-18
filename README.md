@@ -19,7 +19,7 @@ No game or system files are modified. The module sits between the audio sysmodul
 
 Delete `atmosphere/contents/0100000000005AC2` from the SD card on a PC and reboot.
 
-If the console hangs at boot with the module installed, delete only the `flags` folder inside it. Please also open an issue with your `usbhs_probe.log`.
+If the console hangs at boot with the module installed, delete only the `flags` folder inside it. Please also open an issue with your log (`atmosphere/logs/uac2-bridge.log`).
 
 ## What works
 
@@ -66,14 +66,14 @@ To build against an Atmosphère checkout somewhere else, pass `ATMOSPHERE_DIR=/p
 
 ## Reporting
 
-The module logs to `usbhs_probe.log` at the SD root. The previous boot's log is kept as `usbhs_probe.prev.log`. When opening an issue, include:
+The module logs to `atmosphere/logs/uac2-bridge.log`. The previous boot's log is kept as `uac2-bridge.prev.log` in the same folder. When opening an issue, include:
 - the DAC model,
 - your Atmosphère and firmware versions,
 - the log. The `patch: UAC2 ...`, `slow-ep:` and `rate:` lines show what the module found and did.
 
-### Debug modes
+### Settings
 
-An optional file, `usbhs_probe.mode`, at the SD root holds a single digit. Without the file, the module runs mode 8 (normal operation). Modes 0–6 are diagnostic steps used during development: logging only, protocol rewrite only, and so on. See the top of `uac2_bridge/source/usbhs_probe_main.cpp`.
+On first boot the module writes `config/uac2-bridge/config.ini`. It contains `mode=8` (normal use) and a comment describing every mode. Modes 0–7 are diagnostic steps from development and give no USB audio. Reboot after editing it.
 
 ## License
 
