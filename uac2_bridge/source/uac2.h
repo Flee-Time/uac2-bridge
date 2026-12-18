@@ -28,7 +28,7 @@ typedef struct {
 // Returns 0 on success, negative if no UAC2 playback stream was found.
 int uac2_parse_config(const uint8_t *cfg, size_t len, Uac2Info *out);
 
-// Picks the alt to use: 16-bit stereo if present, else the first usable alt. Returns NULL if none.
+// Picks the 16-bit stereo alt (the only format audio sends). Returns NULL if the DAC has none.
 const Uac2Alt *uac2_pick_alt(const Uac2Info *info);
 
 // Builds a UAC1 configuration descriptor describing the same playback stream (one alt: `alt`, at the same

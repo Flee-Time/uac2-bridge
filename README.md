@@ -64,12 +64,18 @@ Requirements:
 - Atmosphère's source at the matching tag. It is included as a submodule.
 
 ```sh
-git clone --recursive <this repo>
-cd uac2-bridge/uac2_bridge
-make -j8 nx_release LIBNX=/path/to/libnx
+git clone --recursive https://github.com/Flee-Time/uac2-bridge
+cd uac2-bridge
+make dist LIBNX=/path/to/libnx
 ```
 
-The output is `out/nintendo_nx_arm64_armv8a/release/uac2_bridge.nsp`. Copy it to `atmosphere/contents/0100000000005AC2/exefs.nsp`.
+`make dist` builds the module and writes the release zip to `dist/`. `make` alone builds only `uac2_bridge/out/nintendo_nx_arm64_armv8a/release/uac2_bridge.nsp`.
+
+Repository layout:
+- `uac2_bridge/` — the system module: `source/` (C++ module, `uac2.c` descriptor parser and UAC1 builder) and `uac2_bridge.json` (NPDM: permissions, syscalls)
+- `sd/` — the SD-card files shipped next to the module (`mitm.lst`, `boot2.flag`)
+- `tools/package.py` — builds the release zip
+- `Atmosphere/` — Atmosphère source at the supported tag (submodule)
 
 To build against an Atmosphère checkout somewhere else, pass `ATMOSPHERE_DIR=/path/to/Atmosphere`.
 

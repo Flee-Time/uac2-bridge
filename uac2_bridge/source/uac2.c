@@ -106,8 +106,7 @@ int uac2_parse_config(const uint8_t *cfg, size_t len, Uac2Info *out) {
 const Uac2Alt *uac2_pick_alt(const Uac2Info *info) {
     for (int k = 0; k < info->alt_count; k++)
         if (info->alts[k].subslot == 2 && info->alts[k].channels == 2) return &info->alts[k];
-    for (int k = 0; k < info->alt_count; k++)
-        if (info->alts[k].subslot >= 2 && info->alts[k].subslot <= 4 && info->alts[k].channels) return &info->alts[k];
+    // Nothing else: audio sends 16-bit stereo, which a 24/32-bit alt would play as loud noise.
     return NULL;
 }
 

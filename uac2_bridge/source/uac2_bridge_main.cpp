@@ -11,7 +11,7 @@ extern "C" {
 #include "uac2.h"
 }
 
-namespace ams::usbhs_probe {
+namespace ams::uac2_bridge {
     // Layouts from libnx usbhs.c (2.0.0+).
     struct CtrlXferIn { u8 bmRequestType; u8 bRequest; u16 wValue; u16 wIndex; u16 wLength; u64 buffer; };
     static_assert(sizeof(CtrlXferIn) == 0x10);
@@ -25,21 +25,21 @@ namespace ams::usbhs_probe {
 #define AMS_USBHS_EP_MITM_INTERFACE_INFO(C, H) \
     AMS_SF_METHOD_INFO(C, H, 8, Result, ShareReportRing,  (sf::CopyHandle &&h, u32 size),                                                                  (std::move(h), size))
 
-AMS_SF_DEFINE_MITM_INTERFACE(ams::usbhs_probe, IUsbHsEpMitm, AMS_USBHS_EP_MITM_INTERFACE_INFO, 0x5AC20005)
+AMS_SF_DEFINE_MITM_INTERFACE(ams::uac2_bridge, IUsbHsEpMitm, AMS_USBHS_EP_MITM_INTERFACE_INFO, 0x5AC20005)
 
 // usb:hs IClientIfSession. Our object sits at the real object's domain id, so commands not listed are forwarded raw.
 #define AMS_USBHS_IF_MITM_INTERFACE_INFO(C, H) \
     AMS_SF_METHOD_INFO(C, H, 1, Result, SetInterface,      (const sf::OutMapAliasBuffer &out, u8 alt),                                             (out, alt)) \
-    AMS_SF_METHOD_INFO(C, H, 5, Result, CtrlXferAsync,     (const ams::usbhs_probe::CtrlXferIn &in),                                               (in))       \
+    AMS_SF_METHOD_INFO(C, H, 5, Result, CtrlXferAsync,     (const ams::uac2_bridge::CtrlXferIn &in),                                               (in))       \
     AMS_SF_METHOD_INFO(C, H, 7, Result, GetCtrlXferReport, (const sf::OutMapAliasBuffer &out),                                                     (out))      \
     AMS_SF_METHOD_INFO(C, H, 8, Result, ResetDevice,       (),                                                                                     ())         \
-    AMS_SF_METHOD_INFO(C, H, 9, Result, OpenUsbEp,         (sf::Out<sf::SharedPointer<ams::usbhs_probe::IUsbHsEpMitm>> out, sf::Out<ams::usbhs_probe::EpDescOut> out_desc, const ams::usbhs_probe::OpenEpIn &in), (out, out_desc, in))
+    AMS_SF_METHOD_INFO(C, H, 9, Result, OpenUsbEp,         (sf::Out<sf::SharedPointer<ams::uac2_bridge::IUsbHsEpMitm>> out, sf::Out<ams::uac2_bridge::EpDescOut> out_desc, const ams::uac2_bridge::OpenEpIn &in), (out, out_desc, in))
 
-AMS_SF_DEFINE_MITM_INTERFACE(ams::usbhs_probe, IUsbHsIfMitm, AMS_USBHS_IF_MITM_INTERFACE_INFO, 0x5AC20004)
+AMS_SF_DEFINE_MITM_INTERFACE(ams::uac2_bridge, IUsbHsIfMitm, AMS_USBHS_IF_MITM_INTERFACE_INFO, 0x5AC20004)
 
 namespace ams {
 
-    namespace usbhs_probe {
+    namespace uac2_bridge {
 
         namespace {
 
@@ -548,13 +548,13 @@ namespace ams {
     AMS_SF_METHOD_INFO(C, H, 2, Result, QueryAvailableInterfaces,      (sf::Out<s32> out_count, const sf::OutMapAliasBuffer &out, const ::UsbHsInterfaceFilter &filter), (out_count, out, filter)) \
     AMS_SF_METHOD_INFO(C, H, 3, Result, QueryAcquiredInterfaces,       (sf::Out<s32> out_count, const sf::OutMapAliasBuffer &out),                                       (out_count, out))         \
     AMS_SF_METHOD_INFO(C, H, 4, Result, CreateInterfaceAvailableEvent, (sf::OutCopyHandle out, u8 index, const ::UsbHsInterfaceFilter &filter),                          (out, index, filter)) \
-    AMS_SF_METHOD_INFO(C, H, 7, Result, AcquireUsbIf, (sf::Out<sf::SharedPointer<ams::usbhs_probe::IUsbHsIfMitm>> out, const sf::OutMapAliasBuffer &b0, const sf::OutMapAliasBuffer &b1, s32 id), (out, b0, b1, id))
+    AMS_SF_METHOD_INFO(C, H, 7, Result, AcquireUsbIf, (sf::Out<sf::SharedPointer<ams::uac2_bridge::IUsbHsIfMitm>> out, const sf::OutMapAliasBuffer &b0, const sf::OutMapAliasBuffer &b1, s32 id), (out, b0, b1, id))
 
-AMS_SF_DEFINE_MITM_INTERFACE(ams::usbhs_probe, IUsbHsMitmInterface, AMS_USBHS_MITM_INTERFACE_INFO, 0x5AC20002)
+AMS_SF_DEFINE_MITM_INTERFACE(ams::uac2_bridge, IUsbHsMitmInterface, AMS_USBHS_MITM_INTERFACE_INFO, 0x5AC20002)
 
 namespace ams {
 
-    namespace usbhs_probe {
+    namespace uac2_bridge {
 
         namespace {
 
@@ -599,10 +599,10 @@ namespace ams {
     namespace init {
 
         void InitializeSystemModule() {
-            usbhs_probe::g_heap_handle = lmem::CreateExpHeap(usbhs_probe::g_heap_buffer, sizeof(usbhs_probe::g_heap_buffer), lmem::CreateOption_ThreadSafe);
+            uac2_bridge::g_heap_handle = lmem::CreateExpHeap(uac2_bridge::g_heap_buffer, sizeof(uac2_bridge::g_heap_buffer), lmem::CreateOption_ThreadSafe);
             R_ABORT_UNLESS(sm::Initialize());
             fs::InitializeForSystem();
-            fs::SetAllocator(usbhs_probe::Allocate, usbhs_probe::Deallocate);
+            fs::SetAllocator(uac2_bridge::Allocate, uac2_bridge::Deallocate);
             fs::SetEnabledAutoAbort(false);
             R_ABORT_UNLESS(fs::MountSdCard("sdmc"));
             ams::CheckApiVersion();
@@ -620,13 +620,13 @@ namespace ams {
     }
 
     void Main() {
-        os::SetThreadNamePointer(os::GetCurrentThread(), "usbhs_probe.Main");
+        os::SetThreadNamePointer(os::GetCurrentThread(), "uac2_bridge.Main");
 
         // Keep the previous boot's log: a freeze is only diagnosed after the reboot that follows it.
         static_cast<void>(fs::CreateDirectory("sdmc:/atmosphere/logs"));  // fails harmlessly if it exists
         static_cast<void>(fs::DeleteFile("sdmc:/atmosphere/logs/uac2-bridge.prev.log"));
-        static_cast<void>(fs::RenameFile(usbhs_probe::LogPath, "sdmc:/atmosphere/logs/uac2-bridge.prev.log"));
-        static_cast<void>(fs::CreateFile(usbhs_probe::LogPath, 0));
+        static_cast<void>(fs::RenameFile(uac2_bridge::LogPath, "sdmc:/atmosphere/logs/uac2-bridge.prev.log"));
+        static_cast<void>(fs::CreateFile(uac2_bridge::LogPath, 0));
 
         // Settings: sdmc:/config/uac2-bridge/config.ini, read once here. Written with the defaults if missing.
         int mode = 8;
@@ -683,36 +683,36 @@ namespace ams {
                         return (*v >= '0' && *v <= '9') ? *v - '0' : -1;
                     };
                     if (const int d = digit("mode"); d >= 0 && d <= 8) mode = d;
-                    if (const int d = digit("hold_alt"); d == 0 || d == 1) usbhs_probe::g_hold_alt = d == 1;
+                    if (const int d = digit("hold_alt"); d == 0 || d == 1) uac2_bridge::g_hold_alt = d == 1;
                     line = next;
                 }
             }
         }
-        usbhs_probe::g_mode = mode;
-        usbhs_probe::Record("usbhs_probe started, mode %d, hold_alt %d\n", mode, usbhs_probe::g_hold_alt);
+        uac2_bridge::g_mode = mode;
+        uac2_bridge::Record("uac2_bridge started, mode %d, hold_alt %d\n", mode, uac2_bridge::g_hold_alt);
 
-        R_ABORT_UNLESS(os::CreateThread(std::addressof(usbhs_probe::g_flush_thread), usbhs_probe::FlushThread, nullptr,
-                                        usbhs_probe::g_flush_stack, sizeof(usbhs_probe::g_flush_stack), os::LowestThreadPriority));
-        os::StartThread(std::addressof(usbhs_probe::g_flush_thread));
+        R_ABORT_UNLESS(os::CreateThread(std::addressof(uac2_bridge::g_flush_thread), uac2_bridge::FlushThread, nullptr,
+                                        uac2_bridge::g_flush_stack, sizeof(uac2_bridge::g_flush_stack), os::LowestThreadPriority));
+        os::StartThread(std::addressof(uac2_bridge::g_flush_thread));
 
         if (mode == 8) {
             // usb launches before audio; give it up to 5 s if we started first.
             ::Result rc = pmdmntInitialize();
             for (int i = 0; R_SUCCEEDED(rc) && i < 50; i++) {
-                if (R_SUCCEEDED(pmdmntGetProcessId(std::addressof(usbhs_probe::g_usb_pid), 0x0100000000000006))) break;
+                if (R_SUCCEEDED(pmdmntGetProcessId(std::addressof(uac2_bridge::g_usb_pid), 0x0100000000000006))) break;
                 os::SleepThread(TimeSpan::FromMilliSeconds(100));
             }
             if (R_SUCCEEDED(rc)) pmdmntExit();
-            usbhs_probe::Record("usb sysmodule pid %lu (pm:dmnt 0x%x)\n", usbhs_probe::g_usb_pid, rc);
+            uac2_bridge::Record("usb sysmodule pid %lu (pm:dmnt 0x%x)\n", uac2_bridge::g_usb_pid, rc);
         }
 
         // In every mode: mitm.lst declares both names at boot, so a name we don't install leaves its clients
         // (hid, audio) waiting forever. Modes below 3 install both and pass every client through.
-        R_ABORT_UNLESS((usbhs_probe::g_server_manager.RegisterMitmServer<usbhs_probe::HsService>(usbhs_probe::PortIndex_Hs, sm::ServiceName::Encode("usb:hs"))));
-        R_ABORT_UNLESS((usbhs_probe::g_server_manager.RegisterMitmServer<usbhs_probe::HsAService>(usbhs_probe::PortIndex_HsA, sm::ServiceName::Encode("usb:hs:a"))));
-        usbhs_probe::Record("mitm installed (usb:hs, usb:hs:a)\n");
+        R_ABORT_UNLESS((uac2_bridge::g_server_manager.RegisterMitmServer<uac2_bridge::HsService>(uac2_bridge::PortIndex_Hs, sm::ServiceName::Encode("usb:hs"))));
+        R_ABORT_UNLESS((uac2_bridge::g_server_manager.RegisterMitmServer<uac2_bridge::HsAService>(uac2_bridge::PortIndex_HsA, sm::ServiceName::Encode("usb:hs:a"))));
+        uac2_bridge::Record("mitm installed (usb:hs, usb:hs:a)\n");
 
-        usbhs_probe::g_server_manager.LoopProcess();
+        uac2_bridge::g_server_manager.LoopProcess();
     }
 
 }
